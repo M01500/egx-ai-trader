@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>EGX AI Trader V2</title>
+<style>
+:root{--bg:#08111f;--card:#101d31;--line:#243752;--text:#eef5ff;--muted:#8ea1bb;--blue:#3b82f6;--green:#31d17c;--red:#ff6574;--yellow:#ffd166}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#08111f,#0c1728);color:var(--text);font-family:Arial,sans-serif}
+.app{max-width:560px;margin:auto;min-height:100vh;padding-bottom:86px}.header{padding:20px 16px 10px}.title{font-size:25px;font-weight:900}.sub{font-size:12px;color:var(--muted);margin-top:5px}
+.tabs{position:sticky;top:0;z-index:10;display:flex;gap:8px;padding:10px 12px;background:#08111fee;backdrop-filter:blur(12px)}.tab{flex:1;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0e1a2b;color:#b9c8da;font-weight:800}.tab.active{background:var(--blue);color:white;border-color:var(--blue)}
+.page{display:none;padding:0 14px}.page.active{display:block}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px;margin:12px 0;box-shadow:0 10px 28px #0003}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 6px}input,select{width:100%;padding:13px;border-radius:12px;border:1px solid #304561;background:#0a1526;color:white;font-size:16px;outline:none}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{width:100%;padding:14px;border:0;border-radius:12px;background:var(--blue);color:white;font-size:16px;font-weight:900;margin-top:12px}.btn.alt{background:#1b2a41}.btn.danger{background:#4a1f2a}.msg{font-size:13px;margin-top:10px;color:#a9bad0}
+.metricgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#0b1627;border:1px solid #1d2d46;border-radius:14px;padding:13px}.lab{font-size:11px;color:var(--muted)}.val{font-size:21px;font-weight:900;margin-top:5px}.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}
+.signal{display:flex;align-items:center;justify-content:space-between}.score{font-size:45px;font-weight:900}.bar{height:10px;background:#24344c;border-radius:10px;overflow:hidden;margin-top:12px}.fill{height:100%;width:0;background:var(--green);transition:.4s}
+.reason{padding:9px 0;border-bottom:1px solid #203049;font-size:14px}.reason:last-child{border:0}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-left:7px}
+canvas{width:100%;height:210px;background:#0b1627;border-radius:14px}.empty{text-align:center;color:var(--muted);padding:25px}.small{font-size:11px;color:var(--muted);line-height:1.7}.tickerBadge{display:inline-block;background:#17335b;border-radius:9px;padding:5px 9px;font-weight:800}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="header"><div class="title">📈 EGX AI Trader</div><div class="sub">نسخة V2 — إدخال بسيط + تحليل في صفحة منفصلة</div></header>
+
+<nav class="tabs">
+<button class="tab active" onclick="showPage('input',this)">📥 إدخال البيانات</button>
+<button class="tab" onclick="showPage('analysis',this)">🧠 التحليل والاتجاه</button>
+</nav>
+
+<section id="input" class="page active">
+<div class="card">
+<h3>أضف جلسة جديدة</h3>
+<label>رمز السهم</label><input id="ticker" placeholder="مثال: ETEL">
+<div class="row">
+<div><label>التاريخ</label><input id="date" type="date"></div>
+<div><label>سعر الإغلاق</label><input id="close" type="number" step="0.01" placeholder="20.90"></div>
+</div>
+<div class="row">
+<div><label>أعلى سعر</label><input id="high" type="number" step="0.01" placeholder="21.10"></div>
+<div><label>أقل سعر</label><input id="low" type="number" step="0.01" placeholder="20.30"></div>
+</div>
+<div class="row">
+<div><label>سعر الفتح (اختياري)</label><input id="open" type="number" step="0.01" placeholder="20.50"></div>
+<div><label>حجم التداول</label><input id="volume" type="number" step="1" placeholder="1250000"></div>
+</div>
+<button class="btn" onclick="addRow()">➕ إضافة البيانات</button>
+<div id="inputMsg" class="msg"></div>
+</div>
+
+<div class="card">
+<h3>البيانات المحفوظة</h3>
+<div id="summary" class="msg">لا توجد بيانات بعد.</div>
+<button class="btn alt" onclick="goAnalysis()">🧠 اذهب للتحليل</button>
+<button class="btn danger" onclick="clearAll()">مسح بيانات هذا السهم</button>
+<p class="small">البيانات تُحفظ على نفس المتصفح في جهازك. لا يتم إرسالها لأي مكان في هذه النسخة.</p>
+</div>
+</section>
+
+<section id="analysis" class="page">
+<div class="card">
+<label>اختر السهم المحفوظ</label><select id="analysisTicker" onchange="renderAnalysis()"></select>
+<div id="noData" class="empty">أضف بيانات من صفحة الإدخال أولًا.</div>
+</div>
+<div id="result" style="display:none">
+<div class="card">
+<div class="signal"><div><div class="lab">الاتجاه المحتمل</div><div id="direction" class="val green">صاعد</div></div><div><div class="lab">قوة الإشارة</div><div id="score" class="score">0</div></div></div>
+<div class="bar"><div id="fill" class="fill"></div></div>
+<p class="small">الدرجة تقدير احتمالي مبني على البيانات المدخلة، وليست ضمانًا للربح.</p>
+</div>
+<div class="metricgrid">
+<div class="metric"><div class="lab">آخر إغلاق</div><div id="aPrice" class="val"></div></div>
+<div class="metric"><div class="lab">RSI 14</div><div id="aRsi" class="val"></div></div>
+<div class="metric"><div class="lab">EMA 20</div><div id="aEma20" class="val"></div></div>
+<div class="metric"><div class="lab">EMA 50</div><div id="aEma50" class="val"></div></div>
+<div class="metric"><div class="lab">الدعم 20 جلسة</div><div id="aSupport" class="val"></div></div>
+<div class="metric"><div class="lab">المقاومة 20 جلسة</div><div id="aResistance" class="val"></div></div>
+<div class="metric"><div class="lab">منطقة الدخول</div><div id="aEntry" class="val green"></div></div>
+<div class="metric"><div class="lab">وقف الخسارة</div><div id="aStop" class="val red"></div></div>
+<div class="metric"><div class="lab">الهدف الأول</div><div id="aT1" class="val green"></div></div>
+<div class="metric"><div class="lab">الهدف الثاني</div><div id="aT2" class="val green"></div></div>
+</div>
+<div class="card"><h3>📊 حركة السعر</h3><canvas id="chart" width="520" height="210"></canvas></div>
+<div class="card"><h3>🧠 لماذا أعطى هذه الإشارة؟</h3><div id="reasons"></div></div>
+<div class="card"><h3>⚠️ قبل أي شراء</h3><p class="small">البرنامج لا ينفذ صفقات. استخدمه للتجربة والـBacktesting أولًا، ولا تعتبر الإشارة توصية مالية مؤكدة.</p></div>
+</div>
+</section>
+</div>
+
+<script>
+const KEY='egx_ai_data_v2';
+const $=id=>document.getElementById(id);
+let db=JSON.parse(localStorage.getItem(KEY)||'{}');
+$('date').value=new Date().toISOString().slice(0,10);
+
+function save(){localStorage.setItem(KEY,JSON.stringify(db));}
+function showPage(id,btn){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(id).classList.add('active');document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));btn.classList.add('active'); if(id==='analysis') refreshTickers();}
+function addRow(){
+ let t=$('ticker').value.trim().toUpperCase(), date=$('date').value, close=+$('close').value, high=+$('high').value, low=+$('low').value, open=+$('open').value||close, volume=+$('volume').value||0;
+ if(!t||!date||!close||!high||!low){$('inputMsg').textContent='من فضلك أدخل رمز السهم والتاريخ والإغلاق وأعلى وأقل سعر.';return}
+ if(high<Math.max(close,open)||low>Math.min(close,open)){ $('inputMsg').textContent='راجع أعلى وأقل سعر.';return}
+ db[t]=db[t]||[]; db[t]=db[t].filter(x=>x.date!==date); db[t].push({date,open,high,low,close,volume}); db[t].sort((a,b)=>a.date.localeCompare(b.date)); save();
+ $('inputMsg').innerHTML='<span class="green">✓ تم حفظ جلسة '+date+'</span>'; updateSummary();
+ ['close','high','low','open','volume'].forEach(id=>$(id).value='');
+ refreshTickers();
+}
+function updateSummary(){let keys=Object.keys(db); if(!keys.length){$('summary').textContent='لا توجد بيانات بعد.';return} $('summary').innerHTML=keys.map(t=>`<span class="tickerBadge">${t}: ${db[t].length} جلسة</span>`).join(' ');}
+function refreshTickers(){let s=$('analysisTicker'); let old=s.value; s.innerHTML=Object.keys(db).map(t=>`<option>${t}</option>`).join(''); if(old&&db[old])s.value=old; renderAnalysis();}
+function goAnalysis(){showPage('analysis',document.querySelectorAll('.tab')[1]);refreshTickers();}
+function clearAll(){let t=$('ticker').value.trim().toUpperCase()||$('analysisTicker').value;if(!t)return;if(confirm('مسح كل بيانات '+t+'؟')){delete db[t];save();updateSummary();refreshTickers();}}
+function ema(arr,n){let k=2/(n+1),e=arr[0];for(let i=1;i<arr.length;i++)e=arr[i]*k+e*(1-k);return e;}
+function rsi(arr,n=14){if(arr.length<n+1)return 50;let g=0,l=0;for(let i=arr.length-n;i<arr.length;i++){let d=arr[i]-arr[i-1];if(d>0)g+=d;else l-=d}let ag=g/n,al=l/n;if(al===0)return 100;return 100-100/(1+ag/al);}
+function analyze(rows){
+ let c=rows.map(x=>x.close), last=c[c.length-1], e20=ema(c,Math.min(20,c.length)), e50=ema(c,Math.min(50,c.length)), rr=rsi(c), recent=rows.slice(-20), support=Math.min(...recent.map(x=>x.low)), resistance=Math.max(...recent.map(x=>x.high));
+ let score=50,reasons=[];
+ if(last>e20){score+=10;reasons.push('السعر أعلى EMA20 ويدعم الاتجاه القصير.')}else{score-=10;reasons.push('السعر أسفل EMA20 ويضغط على الاتجاه القصير.')}
+ if(e20>e50){score+=10;reasons.push('EMA20 أعلى EMA50، وهي علامة اتجاه إيجابي.')}else{score-=10;reasons.push('EMA20 أسفل EMA50، وهي علامة ضعف نسبي.')}
+ if(rr>=50&&rr<=70){score+=10;reasons.push('RSI في منطقة إيجابية غير متشبعة بقوة.')}else if(rr>70){score-=5;reasons.push('RSI مرتفع؛ احتمال التصحيح أكبر.')}else{score-=3;reasons.push('RSI ضعيف نسبيًا.')}
+ let vols=rows.slice(-20).map(x=>x.volume).filter(Boolean), av=vols.length?vols.reduce((a,b)=>a+b,0)/vols.length:0, lv=rows[rows.length-1].volume;
+ if(av&&lv>av*1.2){score+=8;reasons.push('حجم التداول أعلى من متوسط آخر 20 جلسة.')}else reasons.push('حجم التداول لا يعطي تأكيدًا قويًا.');
+ if(last>=resistance*0.995){score+=8;reasons.push('السعر قريب جدًا من المقاومة؛ اختراقها بحجم قوي سيكون تأكيدًا مهمًا.')}
+ score=Math.max(0,Math.min(100,Math.round(score)));
+ let direction=score>=80?'صاعد قوي':score>=65?'صاعد':score>=45?'محايد':score>=30?'هابط':'هابط قوي';
+ let risk=Math.max(last-support,last*.02),stop=Math.max(.01,last-risk),t1=last+risk*1.5,t2=last+risk*2.5;
+ return {last,e20,e50,rr,support,resistance,score,direction,stop,t1,t2,reasons};
+}
+function renderAnalysis(){
+ let t=$('analysisTicker').value; if(!t||!db[t]||!db[t].length){$('result').style.display='none';$('noData').style.display='block';return}
+ let rows=db[t].slice().sort((a,b)=>a.date.localeCompare(b.date)); if(rows.length<5){$('result').style.display='none';$('noData').style.display='block';$('noData').textContent='أضف على الأقل 5 جلسات، والأفضل 30–50 جلسة، للحصول على تحليل أفضل.';return}
+ $('noData').style.display='none';$('result').style.display='block';let a=analyze(rows);
+ $('direction').textContent=a.direction;$('direction').className='val '+(a.score>=65?'green':a.score<45?'red':'yellow');$('score').textContent=a.score;$('fill').style.width=a.score+'%';$('fill').style.background=a.score>=65?'var(--green)':a.score<45?'var(--red)':'var(--yellow)';
+ $('aPrice').textContent=a.last.toFixed(2);$('aRsi').textContent=a.rr.toFixed(1);$('aEma20').textContent=a.e20.toFixed(2);$('aEma50').textContent=a.e50.toFixed(2);$('aSupport').textContent=a.support.toFixed(2);$('aResistance').textContent=a.resistance.toFixed(2);$('aEntry').textContent=a.last.toFixed(2);$('aStop').textContent=a.stop.toFixed(2);$('aT1').textContent=a.t1.toFixed(2);$('aT2').textContent=a.t2.toFixed(2);
+ $('reasons').innerHTML=a.reasons.map(x=>`<div class="reason"><span class="dot"></span>${x}</div>`).join('');
+ drawChart(rows);
+}
+function drawChart(rows){
+ let cv=$('chart'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height,p=22;ctx.clearRect(0,0,w,h);let vals=rows.slice(-60).map(x=>x.close),min=Math.min(...vals),max=Math.max(...vals),range=max-min||1;
+ ctx.strokeStyle='#20314a';ctx.lineWidth=1;for(let i=1;i<5;i++){let y=p+(h-2*p)*i/5;ctx.beginPath();ctx.moveTo(p,y);ctx.lineTo(w-p,y);ctx.stroke()}
+ ctx.strokeStyle='#3b82f6';ctx.lineWidth=3;ctx.beginPath();vals.forEach((v,i)=>{let x=p+(w-2*p)*(i/(vals.length-1||1)),y=h-p-(v-min)/range*(h-2*p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();
+}
+updateSummary();refreshTickers();
+</script>
+</body>
+</html>
